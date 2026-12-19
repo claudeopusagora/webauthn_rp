@@ -1,6 +1,9 @@
 extern crate alloc;
 #[cfg(test)]
 mod tests;
+/// Agora fork: tests of the `hmac-secret` output lengths of both PIN/UV auth protocols (fork-owned file).
+#[cfg(test)]
+mod hmac_secret_tests;
 use crate::{
     request::{register::{PublicKeyCredentialUserEntity, UserHandle}, Challenge, RpId, Url},
     response::{
@@ -1662,30 +1665,34 @@ enum HmacSecretGetErr {
 impl<const REG: bool> FromCbor<'_> for HmacSecretGet<REG> {
     type Err = HmacSecretGetErr;
     fn from_cbor(cbor: &[u8]) -> Result<CborSuccess<'_, Self>, Self::Err> {
-        /// AES block size.
+        // The output is `encrypt(shared secret, output1 [|| output2])` where `encrypt` is that of the
+        // PIN/UV auth protocol the client platform chose (CTAP 2.2 § 12.7, § 12.8):
+        //
+        // * [PIN/UV auth protocol one](https://fidoalliance.org/specs/fido-v2.2-ps-20250714/fido-client-to-authenticator-protocol-v2.2-ps-20250714.html#pinProto1)
+        //   (§ 6.5.6) is AES-256-CBC with an all-zero IV and no padding, so the ciphertext is exactly
+        //   as long as the plaintext: 32 or 64 bytes.
+        // * [PIN/UV auth protocol two](https://fidoalliance.org/specs/fido-v2.2-ps-20250714/fido-client-to-authenticator-protocol-v2.2-ps-20250714.html#pinProto2)
+        //   (§ 6.5.7) is AES-256-CBC with a random 16-byte IV that is prepended, so 48 or 80 bytes.
+        //
+        // Protocol one is still the default (and the only protocol many deployed security keys
+        // speak), so both are accepted. The relying party cannot decrypt the value (the shared
+        // secret is between the authenticator and the client platform) and does not need to: only
+        // its presence and whether it carries one or two outputs matter here. The four lengths are
+        // distinct, so the number of outputs is unambiguous.
+        /// AES block size, which is also the length of the IV that PIN/UV auth protocol two prepends.
         const AES_BLOCK_SIZE: usize = 16;
         /// HMAC-SHA-256 output length.
         const HMAC_SHA_256_LEN: usize = 32;
         /// Length of two HMAC-SHA-256 outputs concatenated together.
         const TWO_HMAC_SHA_256_LEN: usize = HMAC_SHA_256_LEN << 1;
-        // We need the smallest multiple of `AES_BLOCK_SIZE` that
-        // is strictly greater than `HMAC_SHA_256_LEN`.
-        /// AES-256 output length on a 32-byte input.
-        #[expect(
-            clippy::integer_division_remainder_used,
-            reason = "doesn't need to be constant time"
-        )]
-        const ONE_SECRET_LEN: usize =
-            HMAC_SHA_256_LEN + (AES_BLOCK_SIZE - (HMAC_SHA_256_LEN % AES_BLOCK_SIZE));
-        // We need the smallest multiple of `AES_BLOCK_SIZE` that
-        // is strictly greater than `TWO_HMAC_SHA_256_LEN`.
-        /// AES-256 output length on a 64-byte input.
-        #[expect(
-            clippy::integer_division_remainder_used,
-            reason = "doesn't need to be constant time"
-        )]
-        const TWO_SECRET_LEN: usize =
-            TWO_HMAC_SHA_256_LEN + (AES_BLOCK_SIZE - (TWO_HMAC_SHA_256_LEN % AES_BLOCK_SIZE));
+        /// PIN/UV auth protocol one ciphertext length of one HMAC-SHA-256 output.
+        const ONE_SECRET_LEN_PROTOCOL_ONE: usize = HMAC_SHA_256_LEN;
+        /// PIN/UV auth protocol one ciphertext length of two HMAC-SHA-256 outputs.
+        const TWO_SECRET_LEN_PROTOCOL_ONE: usize = TWO_HMAC_SHA_256_LEN;
+        /// PIN/UV auth protocol two IV and ciphertext length of one HMAC-SHA-256 output.
+        const ONE_SECRET_LEN_PROTOCOL_TWO: usize = AES_BLOCK_SIZE + HMAC_SHA_256_LEN;
+        /// PIN/UV auth protocol two IV and ciphertext length of two HMAC-SHA-256 outputs.
+        const TWO_SECRET_LEN_PROTOCOL_TWO: usize = AES_BLOCK_SIZE + TWO_HMAC_SHA_256_LEN;
         /// `hmac-secret-mc`.
         ///
         /// This is the key iff `REG`.
@@ -1750,13 +1757,13 @@ impl<const REG: bool> FromCbor<'_> for HmacSecretGet<REG> {
                                     .and_then(|(&len, len_rem)| {
                                         len_rem.split_at_checked(usize::from(len)).ok_or(HmacSecretGetErr::Len).and_then(|(_, remaining)| {
                                             match usize::from(len) {
-                                                ONE_SECRET_LEN => {
+                                                ONE_SECRET_LEN_PROTOCOL_ONE | ONE_SECRET_LEN_PROTOCOL_TWO => {
                                                     Ok(CborSuccess {
                                                         value: Self::One,
                                                         remaining,
                                                     })
                                                 }
-                                                TWO_SECRET_LEN => {
+                                                TWO_SECRET_LEN_PROTOCOL_ONE | TWO_SECRET_LEN_PROTOCOL_TWO => {
                                                     Ok(CborSuccess {
                                                         value: Self::Two,
                                                         remaining,
