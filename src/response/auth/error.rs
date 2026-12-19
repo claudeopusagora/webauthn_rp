@@ -41,7 +41,8 @@ pub enum AuthenticatorExtensionOutputErr {
     CborHeader,
     /// `hmac-secret` was not a byte string with additional info 24.
     HmacSecretType,
-    /// `hmac-secret` was not a byte string of length 48 or 80.
+    /// `hmac-secret` was not a byte string of length 32 or 64 (PIN/UV auth protocol one) or 48 or 80
+    /// (PIN/UV auth protocol two).
     HmacSecretValue,
     /// An unsupported extension existed.
     Unsupported,
@@ -57,7 +58,7 @@ impl Display for AuthenticatorExtensionOutputErr {
                 "CBOR authenticator extensions did not represent a map of one key pair"
             }
             Self::HmacSecretType => "CBOR authenticator extension 'hmac-secret' was not a byte string with additional info 24",
-            Self::HmacSecretValue => "CBOR authenticator extension 'hmac-secret' was not a byte string of length 48 or 80",
+            Self::HmacSecretValue => "CBOR authenticator extension 'hmac-secret' was not a byte string of length 32, 48, 64, or 80",
             Self::Unsupported => "CBOR authenticator extension had an unsupported extension",
             Self::Missing => "CBOR authenticator extensions had fewer extensions than expected",
         })

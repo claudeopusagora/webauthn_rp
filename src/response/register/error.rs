@@ -221,7 +221,8 @@ pub enum AuthenticatorExtensionOutputErr {
     MinPinLengthValue,
     /// `hmac-secret-mc` was not a byte string with additional info 24.
     HmacSecretMcType,
-    /// `hmac-secret-mc` was not a byte string of length 48 or 80.
+    /// `hmac-secret-mc` was not a byte string of length 32 or 64 (PIN/UV auth protocol one) or 48 or 80
+    /// (PIN/UV auth protocol two).
     HmacSecretMcValue,
     /// Fewer extensions existed than expected.
     Missing,
@@ -236,7 +237,7 @@ impl Display for AuthenticatorExtensionOutputErr {
             Self::HmacSecretValue => "CBOR authenticator extension 'hmac-secret' had an invalid value",
             Self::MinPinLengthValue => "CBOR authenticator extension 'minPinLength' had an invalid value",
             Self::HmacSecretMcType => "CBOR authenticator extension 'hmac-secret-mc' was not a byte string with additional info 24",
-            Self::HmacSecretMcValue => "CBOR authenticator extension 'hmac-secret-mc' was not a byte string of length 48 or 80",
+            Self::HmacSecretMcValue => "CBOR authenticator extension 'hmac-secret-mc' was not a byte string of length 32, 48, 64, or 80",
             Self::Missing => "CBOR authenticator extensions had fewer extensions than expected",
         })
     }
